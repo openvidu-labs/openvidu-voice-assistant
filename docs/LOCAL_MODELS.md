@@ -219,6 +219,10 @@ Whisper stayed broken until it was restarted by hand.
   prompt it returns "Thank you.", so the prompt is not the cause. The VAD now ignores sounds with less than
   0.15 s of voice (`vad_min_speech`; Silero's default is 0.05 s), which keeps short words such as "yes" and
   "no". Longer noises can still get through.
+- **`hide_screen` says when not to use it.** With the screen already shared and only "Stop sharing Jarvis'
+  computer screen" as its description, Qwen4 called it instead of `start_task` in 3 of 60 requests to create
+  a program (the three with the same sentence, tried 20 times). Saying that it is only for when the user
+  asks, and never to prepare a task, left it at 0 of 60.
 - **Announcing a task must not use tools.** When a task finished, the model sometimes hid the screen instead
   of telling the result. That reply is now generated with `tool_choice="none"`.
 

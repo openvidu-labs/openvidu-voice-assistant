@@ -120,7 +120,9 @@ class Jarvis(Agent):
 
     @function_tool()
     async def hide_screen(self, context: RunContext) -> str | ToolResult:
-        """Stop sharing Jarvis' computer screen with the user."""
+        """Stop sharing Jarvis' computer screen with the user.
+        Use it only when the user asks to stop sharing or hide the screen, never to start or
+        prepare a task: tasks run with the screen shared."""
         try:
             await self._sandbox.stop_screen()
         except SandboxUnavailable as e:
