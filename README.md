@@ -186,3 +186,7 @@ agent/.venv/bin/python tests/e2e/llm_bench.py --check-tools "$JARVIS_LLM_MODEL"
 # Voice latency while Hermes keeps the LLM busy (local mode)
 agent/.venv/bin/python tests/e2e/llm_priority.py --hold
 ```
+
+## Licence
+
+[Apache 2.0](LICENSE). The models, and the programs that run them, have their own licences.
