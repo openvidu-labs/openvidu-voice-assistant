@@ -1,0 +1,14 @@
+faster-whisper==1.2.*
+kokoro-onnx==0.6.*
+# ONNX Runtime 1.22 is built for CUDA 12; later releases need CUDA 13 libraries.
+onnxruntime-gpu==1.22.*
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
+nvidia-cuda-runtime-cu12
+nvidia-cuda-nvrtc-cu12
+nvidia-cufft-cu12
+nvidia-curand-cu12
+fastapi>=0.115
+uvicorn>=0.32
+python-multipart
+soxr

@@ -1,0 +1,45 @@
+# Settings for Jarvis. Copy this file to jarvis.local (git ignores it) and fill it in:
+#
+#   cp jarvis.local.example jarvis.local
+#
+# One KEY=value per line, comments on their own line. A variable exported in your shell
+# wins over this file.
+
+# --- API mode (scripts/demo.sh up api) ------------------------------------------------
+# Three OpenAI-compatible endpoints. If one provider serves all three, repeat its URL
+# and key. The URL is the base that ends right before /chat/completions and
+# /audio/..., usually in /v1.
+
+# Language model, with tool calling: POST {URL}/chat/completions
+JARVIS_API_LLM_URL=
+JARVIS_API_LLM_KEY=
+JARVIS_API_LLM_MODEL=
+
+# Speech to text: POST {URL}/audio/transcriptions
+JARVIS_API_STT_URL=
+JARVIS_API_STT_KEY=
+JARVIS_API_STT_MODEL=
+
+# Text to speech: POST {URL}/audio/speech, with response_format pcm (24 kHz)
+JARVIS_API_TTS_URL=
+JARVIS_API_TTS_KEY=
+JARVIS_API_TTS_MODEL=
+JARVIS_API_TTS_VOICE_EN=
+# Voice for Spanish sessions; the English one if empty.
+JARVIS_API_TTS_VOICE_ES=
+
+# Optional: another model of the LLM endpoint for Hermes, which runs the tasks.
+#JARVIS_API_EXECUTOR_MODEL=
+# Optional: another model to fall back to when the first one fails or hangs.
+#JARVIS_API_LLM_FALLBACK_MODEL=
+# Optional: reasoning_effort sent with every voice reply. Models that think before they
+# answer need "none" (or the lowest level they take) to reply in time.
+#JARVIS_API_LLM_REASONING_EFFORT=none
+
+# --- Local mode (scripts/demo.sh up local) ----------------------------------------------
+# qwen4 (default) or qwen3.6
+#JARVIS_LOCAL_LLM=qwen4
+
+# --- Both -------------------------------------------------------------------------------
+# Default language: en (default) or es. The web app lets the user pick per session.
+#JARVIS_LANGUAGE=en

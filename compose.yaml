@@ -1,0 +1,171 @@
+# Jarvis services that run next to OpenVidu Local (started with scripts/openvidu.sh).
+# They join OpenVidu's Docker network so they reach it as ws://openvidu:7880.
+#
+# Use scripts/demo.sh, or: source scripts/dev-config.sh && docker compose up -d --build
+#
+# In local mode dev-config.sh sets COMPOSE_PROFILES=local, which adds the model services:
+# they need an NVIDIA GPU, the NVIDIA Container Toolkit with CDI (nvidia-ctk cdi
+# generate) and the files that scripts/models.sh downloads into .models/. In API mode
+# only the sandbox and the web run here.
+name: openvidu-jarvis
+
+services:
+  # faster-whisper (STT) and Kokoro (TTS) behind OpenAI-compatible endpoints.
+  speech:
+    build: ./speech
+    image: openvidu-jarvis-speech:dev
+    container_name: jarvis-speech
+    profiles: [local]
+    restart: unless-stopped
+    devices:
+      - nvidia.com/gpu=all
+    volumes:
+      - ./.models:/models:ro
+      # Whisper, downloaded from Hugging Face on first start, and the CUDA kernels
+      # compiled for this GPU on first use (without them every start takes a minute).
+      - speech-cache:/cache
+    ports:
+      - 127.0.0.1:8790:8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10m
+    networks:
+      - openvidu
+
+  # The LLM for the voice agent and for Hermes, served by llama.cpp behind the gate
+  # below. The model is a 35B mixture of experts: --fit keeps attention and as many
+  # experts as fit in VRAM on the GPU and the rest on the CPU, so it starts after the
+  # speech service has taken its share. Reasoning is off: a voice reply cannot wait.
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b13258
+    container_name: jarvis-llama
+    profiles: [local]
+    restart: unless-stopped
+    depends_on:
+      speech:
+        condition: service_healthy
+    devices:
+      - nvidia.com/gpu=all
+    volumes:
+      - ./.models:/models:ro
+    # mlock: the experts that do not fit in VRAM run from system memory. Left to
+    # the page cache, the kernel evicts them under memory pressure and a reply then
+    # waits for the disk (20 s instead of 1 s).
+    ulimits:
+      memlock: -1
+    # Two slots so the voice agent never queues behind a Hermes step; a unified KV
+    # cache lets either of them use the whole context (Hermes' prompts reach ~25k, and
+    # Hermes is told the same size so it compresses its history before running out).
+    # 65k rather than more: a bigger KV cache pushes experts off the GPU (131k: 17
+    # instead of 27 tokens/s). q8_0 KV halves it, and with it the prompt states kept
+    # in RAM for slots that switch prompts (--cache-ram, capped at 4 GB: with f16
+    # Hermes' reached 2.6 GB, and the machine needs the rest of its RAM).
+    # -ub 2048: the experts on the CPU are copied to the GPU for every batch of prompt
+    # tokens, so bigger batches process prompts 2.5x faster (~700 tokens/s). 4096 is
+    # faster still but its buffers push whole layers off the GPU.
+    # --fit-target 768: VRAM left free for the speech service's transcriptions
+    # (~160 MB each) and for this server's own pool, which grows ~220 MB with
+    # long prompts. With 512 a transcription ran out of memory.
+    command: >-
+      --host 0.0.0.0 --port 8080
+      --alias ${JARVIS_LLM_MODEL:-local}
+      --jinja -fa on -rea off
+      -c ${JARVIS_LLM_CONTEXT:-65536} -np 2 -kvu -ctk q8_0 -ctv q8_0
+      -b 2048 -ub 2048
+      --fit on --fit-target 768
+      --load-mode mmap+mlock --cache-ram 4096
+      ${JARVIS_LLM_SERVER_ARGS:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10m
+    networks:
+      - openvidu
+
+  # What the clients call "the LLM": a priority gate in front of llama-server. The
+  # voice agent uses /v1; Hermes uses /background/v1 and gets out of the way whenever
+  # the voice agent needs the model (see llm/gate.py).
+  llm:
+    build: ./llm
+    image: openvidu-jarvis-llm-gate:dev
+    container_name: jarvis-llm
+    profiles: [local]
+    restart: unless-stopped
+    depends_on:
+      llama:
+        condition: service_healthy
+    environment:
+      - LLAMA_URL=http://jarvis-llama:8080
+    ports:
+      - 127.0.0.1:8780:8080
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      start_period: 1m
+    networks:
+      - openvidu
+
+  sandbox:
+    build: ./sandbox
+    image: openvidu-jarvis-sandbox:dev
+    container_name: jarvis-sandbox
+    restart: unless-stopped
+    # With local models, the sandbox warms Hermes up at startup (see tasks.py), which
+    # needs the LLM server, and again whenever compose recreates that server (its
+    # prompt cache goes with it).
+    depends_on:
+      llama:
+        condition: service_healthy
+        required: false
+        restart: true
+      llm:
+        condition: service_healthy
+        required: false
+    environment:
+      - JARVIS_EXECUTOR_BASE_URL
+      - JARVIS_EXECUTOR_API_KEY
+      - JARVIS_EXECUTOR_MODEL
+      - JARVIS_EXECUTOR_REASONING
+      - JARVIS_EXECUTOR_CONTEXT
+      - JARVIS_EXECUTOR_WARM_UP
+      - JARVIS_LANGUAGE
+      - JARVIS_SCREEN_SIZE=1280x720
+      - JARVIS_SCREEN_FPS=15
+    ports:
+      # Control API, published on loopback for an agent running on the host.
+      - 127.0.0.1:8700:8700
+    volumes:
+      - sandbox-data:/opt/data
+    shm_size: 1gb  # Chromium
+    networks:
+      - openvidu
+
+  web:
+    build: ./web
+    image: openvidu-jarvis-web:dev
+    container_name: jarvis-web
+    restart: unless-stopped
+    environment:
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-secret}
+      # URL the browser uses to reach OpenVidu.
+      - LIVEKIT_PUBLIC_URL=${LIVEKIT_PUBLIC_URL:-ws://localhost:7880}
+      # OpenVidu as seen from this container: the server closes the previous room.
+      - LIVEKIT_URL=ws://openvidu:7880
+    ports:
+      - 127.0.0.1:${JARVIS_WEB_PORT:-3000}:3000
+    networks:
+      - openvidu
+
+volumes:
+  sandbox-data:
+  speech-cache:
+
+networks:
+  openvidu:
+    name: openvidu-community
+    external: true

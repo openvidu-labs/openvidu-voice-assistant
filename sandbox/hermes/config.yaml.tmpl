@@ -1,0 +1,53 @@
+# Hermes Agent configuration for Jarvis' computer. Rendered at every container
+# start by /etc/cont-init.d/016-jarvis-config: @@NAME@@ placeholders come from
+# JARVIS_* variables; ${JARVIS_EXECUTOR_API_KEY} is resolved by Hermes itself, so the
+# key never lands on disk.
+model:
+  default: "@@EXECUTOR_MODEL@@"
+  provider: "custom"
+  base_url: "@@EXECUTOR_BASE_URL@@"
+  api_key: ${JARVIS_EXECUTOR_API_KEY}
+  # Tokens the server holds; Hermes compresses its history at half of it. 0 lets
+  # Hermes ask the server (once, and it caches the answer).
+  context_length: @@EXECUTOR_CONTEXT@@
+
+# "none" turns thinking off (the local llama.cpp server runs with reasoning off and
+# rejects requests asking for it); empty keeps Hermes' default.
+agent:
+  reasoning_effort: "@@EXECUTOR_REASONING@@"
+
+# Each Jarvis task stands alone, so none of Hermes' learning between sessions: no
+# self-review after a task (it replays the whole task, ~25k tokens, on the same model),
+# no session titles, no memory in the system prompt (a changed memory would also
+# change the prompt prefix the model server keeps cached). On one local GPU those
+# background calls compete with the voice agent and with the next task.
+auxiliary:
+  background_review:
+    enabled: false
+  title_generation:
+    enabled: false
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+curator:
+  enabled: false
+
+# The whole container is the sandbox: commands run here, next to the desktop.
+terminal:
+  backend: local
+
+# Headed Chromium on the Bot Desktop, so the user sees what the agent browses.
+browser:
+  headed: true
+  chromium_args: ["--start-maximized", "--lang=@@LANGUAGE@@"]
+
+bot_desktop:
+  geometry: "@@SCREEN_SIZE@@"
+  auto_start: true
+  placement: gateway
+  idle_stop_minutes: 0
+  min_free_memory_mb: 0
+
+# Tasks arrive through the API server with nobody to answer approval prompts.
+approvals:
+  unattended_mode: approve

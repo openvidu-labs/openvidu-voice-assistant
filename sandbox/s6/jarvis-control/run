@@ -1,0 +1,7 @@
+#!/command/with-contenv /bin/sh
+# Jarvis control API: screen publishing and task execution (see jarvis_sandbox).
+export HOME=/opt/data
+export PATH=/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin
+export PYTHONPATH=/opt/jarvis
+cd /opt/jarvis
+exec /command/s6-setuidgid hermes /opt/jarvis/venv/bin/python -m jarvis_sandbox

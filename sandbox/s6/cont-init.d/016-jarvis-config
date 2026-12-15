@@ -1,0 +1,17 @@
+#!/command/with-contenv /bin/sh
+# Render Hermes' config.yaml from Jarvis' template (runs as root, before the gateway).
+set -eu
+home="${HERMES_HOME:-/opt/data}"
+mkdir -p "$home"
+# Defaults: the local llama.cpp service of compose.yaml.
+sed -e "s#@@EXECUTOR_MODEL@@#${JARVIS_EXECUTOR_MODEL:-qwen4-35b-a3b}#" \
+    -e "s#@@EXECUTOR_BASE_URL@@#${JARVIS_EXECUTOR_BASE_URL:-http://jarvis-llm:8080/background/v1}#" \
+    -e "s#@@EXECUTOR_REASONING@@#${JARVIS_EXECUTOR_REASONING-none}#" \
+    -e "s#@@EXECUTOR_CONTEXT@@#${JARVIS_EXECUTOR_CONTEXT:-0}#" \
+    -e "s#@@SCREEN_SIZE@@#${JARVIS_SCREEN_SIZE:-1280x720}#" \
+    -e "s#@@LANGUAGE@@#${JARVIS_LANGUAGE:-en}#" \
+    /opt/jarvis/hermes-config.yaml.tmpl > "$home/config.yaml"
+chown hermes:hermes "$home" "$home/config.yaml"
+# The browser profile lives in the volume: drop the locks a previous container left.
+rm -f "$home"/bot-desktop/browser-profile/Singleton*
+echo "[jarvis] Hermes config rendered (model ${JARVIS_EXECUTOR_MODEL:-qwen4-35b-a3b} at ${JARVIS_EXECUTOR_BASE_URL:-http://jarvis-llm:8080/background/v1})"
